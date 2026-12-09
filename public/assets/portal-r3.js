@@ -530,6 +530,15 @@
 const mfNorm = s => toLatin(String(s == null ? '' : s)).toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
 
 /* بحث + قائمة تصفية اختيارية (حسب عمود) لأي جدول؛ يظهر الشريط فقط عند وجود 4 سجلات فأكثر */
+const familyExcel = createCampExcel(notify,toLatin,formatDateValue);
+function exportFamilyTable(table, title) {
+    mfApply(table.id);
+    const columns = Array.from(table.tHead.rows[0].cells, (th,index)=>({label:th.textContent.trim(),index}))
+        .filter(c=>c.label && c.label!=='تعديل');
+    const rows = mfRows(table).filter(tr=>!tr.classList.contains('mf-hide'))
+        .map(tr=>columns.map(c=>tr.cells[c.index]?.textContent.trim() || ''));
+    return familyExcel.exportRowsToExcel(columns.map(c=>c.label),rows,title+'_مفلتر.xlsx',title);
+}
 function mfInit(tableId, selCol, selLabel, allLabel) {
     const table = document.getElementById(tableId); if (!table || !table.tBodies[0]) return;
     const wrap = table.parentElement;
@@ -538,7 +547,9 @@ function mfInit(tableId, selCol, selLabel, allLabel) {
         bar = document.createElement('div'); bar.className = 'mf hidden';
         bar.innerHTML = '<input type="search" placeholder="🔍 ابحث في الجدول..." aria-label="بحث في الجدول">'
             + (selCol != null ? '<select aria-label="' + selLabel + '"></select>' : '')
-            + '<span class="mf-count" aria-live="polite"></span>';
+            + '<span class="mf-count" aria-live="polite"></span><button type="button" class="btn-primary">تصدير الكشف المفلتر</button>';
+        const titles={dashChildrenTable:'الأطفال',dashAidsTable:'المساعدات',myReqsTable:'طلباتي'};
+        bar.querySelector('button').addEventListener('click',()=>exportFamilyTable(table,titles[tableId]));
         wrap.parentNode.insertBefore(bar, wrap);
         const run = () => mfApply(tableId);
         bar.querySelector('input').addEventListener('input', run);
@@ -546,7 +557,7 @@ function mfInit(tableId, selCol, selLabel, allLabel) {
         bar.dataset.col = selCol == null ? '' : selCol; bar.dataset.all = allLabel || 'الكل';
     }
     const rows = mfRows(table);
-    bar.classList.toggle('hidden', rows.length < 4);
+    bar.classList.toggle('hidden', rows.length === 0);
     const sel = bar.querySelector('select');
     if (sel) {
         const cur = sel.value, col = +bar.dataset.col, set = new Set();

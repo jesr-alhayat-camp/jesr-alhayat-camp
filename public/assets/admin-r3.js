@@ -359,13 +359,13 @@
 
             // 5. بناء الكشف وعرضه
             let html = `<h4 style="color:#0f766e; margin-bottom:10px;">تم العثور على ${selected.length} أسرة مستحقة (لم تستلم '${esc(aidType)}')</h4>`;
-            html += '<div class="table-responsive"><table style="width:100%;"><thead><tr><th>م</th><th>الاسم</th><th>الهوية</th><th>القاطع</th><th>عدد الأفراد</th><th>الجوال</th></tr></thead><tbody>';
+            html += '<div class="table-responsive"><table id="smartDistTable" style="width:100%;"><thead><tr><th>م</th><th>الاسم</th><th>الهوية</th><th>القاطع</th><th>عدد الأفراد</th><th>الجوال</th></tr></thead><tbody>';
             
             selected.forEach((f, index) => {
                 html += `<tr><td>${index + 1}</td><td>${esc(f[1])}</td><td>${esc(f[2])}</td><td>${esc(f[0])}</td><td style="font-weight:bold;">${esc(f[26])}</td><td>${esc(f[5])}</td></tr>`;
             });
             html += '</tbody></table></div>';
-            html += `<button class="btn btn-green" style="margin-top:10px;" onclick="printSmartList()">🖨 طباعة هذا الكشف</button>`;
+            html += `<button class="btn btn-green" style="margin-top:10px;" onclick="printSmartList()">🖨 طباعة هذا الكشف</button> <button type="button" class="btn btn-blue" onclick="ADV.doExport('smartDistTable')">تصدير الكشف المفلتر</button>`;
             
             resultDiv.innerHTML = html;
         }
@@ -534,9 +534,8 @@
         }
         async function exportAudit(){
             if (!auditLoaded) { toast('انتظر تحميل سجل العمليات.', 'warn'); return; }
-            if (!await loadExcel()) return;
-            const rows=[['الوقت','المستخدم','العملية','التفاصيل']].concat(auditRows().map(r=>[new Date(r.t),r.u,r.a,r.d]));
-            const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,workbookSheet(rows[0],rows.slice(1)),'Audit');XLSX.writeFile(wb,'سجل_العمليات.xlsx');
+            loadAudit();
+            return ADV.doExport('auditTable','سجل_العمليات_المفلتر.xlsx');
         }
 
 
@@ -1399,7 +1398,7 @@
             const prev = tbody.__V;
             if (virt) {
                 // جدول كبير: لا نبني كل الصفوف في الصفحة، فقط الصفحة الحالية
-                const V = tbody.__V = {n: db.length, make: i => rowHtml(i, Array.isArray(db[i]) ? db[i] : [], cells[i].slice(isFamily ? 2 : 1, -1)), cells, txt, q: prev ? prev.q : '', page: prev ? prev.page : 0, matches: [], familyFilter: isFamily ? index => db[index] && famMatch(db[index]) : dbKey === 'db_aids' ? index => matchesAidFilter(db[index]) : null};
+                const V = tbody.__V = {n: db.length, make: i => rowHtml(i, Array.isArray(db[i]) ? db[i] : [], cells[i].slice(isFamily ? 2 : 1, -1)), cells, txt, q: prev ? prev.q : '', page: prev ? prev.page : 0, matches: [], familyFilter: isFamily ? index => db[index] && famMatch(db[index]) : dbKey === 'db_aids' ? index => matchesAidFilter(db[index]) : dbKey === 'db_stock' ? index => matchesStockPeriod(db[index]) : null};
                 const inp = searchMap[tableId] && document.getElementById(searchMap[tableId]);
                 if (inp) V.q = toLatin(String(inp.value || '')).trim().toLowerCase();
                 if (isFamily) fillQateaOptions();
@@ -1558,11 +1557,11 @@
             { const tbv=table.tBodies[0]; if(tbv&&tbv.__V){ const qv=toLatin(String(input.value||'')).trim().toLowerCase(); if(qv!==tbv.__V.q){tbv.__V.q=qv;tbv.__V.page=0;} VT.render(tbv); return; } }
             const q=toLatin(String(input.value||'')).trim().toLowerCase();
             const rows=table.tBodies[0]?Array.from(table.tBodies[0].rows):[]; let shown=0;
-            rows.forEach(tr=>{if (tr.classList.contains('adv-empty')) return; const ok=(!q||matchTokens(tr.textContent||'',q)) && (tableId!=='aidsTable' || matchesAidFilter(getDB('db_aids')[Number(tr.cells[0].textContent)-1]));tr.style.display=ok?'':'none';if(ok)shown++;});
+            rows.forEach(tr=>{if (tr.classList.contains('adv-empty')) return; const ok=(!q||matchTokens(tr.textContent||'',q)) && (tableId!=='aidsTable' || matchesAidFilter(getDB('db_aids')[Number(tr.cells[0].textContent)-1])) && (tableId!=='stockTable' || matchesStockPeriod(getDB('db_stock')[Number(tr.cells[0].textContent)-1]));tr.style.display=ok?'':'none';if(ok)shown++;});
             ADV.apply(tableId);
             let counter=document.getElementById(tableId+'Count');
             if(!counter){const box=table.parentElement&&table.parentElement.parentElement;if(box){counter=document.createElement('div');counter.id=tableId+'Count';counter.style.cssText='font-size:12px;color:#64748b;margin:7px 0;';box.insertBefore(counter,table.parentElement);}}
-            if(counter)counter.textContent=q?`النتائج المطابقة: ${shown}`:`إجمالي السجلات: ${rows.length}`;
+            if(counter)counter.textContent=shown!==rows.length?`النتائج المطابقة: ${shown}`:`إجمالي السجلات: ${rows.length}`;
         }
 
         // ================= Excel: تصدير/استيراد حقيقي من بيانات Firebase =================
@@ -1582,59 +1581,7 @@
             fundInTable:'db_fund', fundOutTable:'db_fund', subscribersTable:'db_families', stockTable:'db_stock'
         };
 
-        let excelLoading;
-        async function loadExcel() {
-            if (typeof XLSX !== 'undefined') return true;
-            if (!excelLoading) {
-                excelLoading = new Promise((resolve, reject) => {
-                    const script = document.createElement('script');
-                    script.src = '/assets/vendor/sheetjs/xlsx.full.min.js';
-                    script.onload = resolve;
-                    script.onerror = () => { script.remove(); reject(new Error('Excel download failed')); };
-                    document.head.appendChild(script);
-                }).catch(error => {
-                    excelLoading = null;
-                    console.error(error);
-                });
-            }
-            await excelLoading;
-            if (typeof XLSX !== 'undefined') return true;
-            toast('❌ تعذر تحميل مكتبة Excel. تحقق من الاتصال وحاول مرة أخرى.', 'err');
-            return false;
-        }
-
-        function workbookSheet(headers, rows) {
-            const sheet = XLSX.utils.aoa_to_sheet([headers]);
-            rows.forEach((row,r) => headers.forEach((heading,c) => {
-                const input = row?.[c];
-                if (input === undefined || input === null || input === '') return;
-                const h = String(heading), raw = String(input).trim();
-                const digits = toLatin(raw).replace(/٫/g,'.').replace(/٬/g,',');
-                const isDate = /تاريخ|ميلاد|^ينتهي$|^الوقت$/.test(h);
-                const identifier = /هوية|هويه|جوال|هاتف/.test(h);
-                const amount = /عدد|الكمية|مبلغ|مدفوع|رصيد|متبق|قيمة|إجمالي|مجموع|العمر|ذكر|أنثى|انثى|ذوو الإعاقة|أمراض مزمنة|الأفراد|عدد الأسر|^الوارد$|^الصادر$|^الفرق$|^#$/.test(h);
-                let cell = {t:'s',v:raw};
-                if (isDate) {
-                    let date = input instanceof Date ? input : null;
-                    if (!date && h==='الوقت') {
-                        const time=digits.match(/^(\d{2})\/(\d{2})\/(\d{4}),?\s+(\d{2}):(\d{2}):(\d{2})$/);
-                        if (time) date=new Date(+time[3],+time[2]-1,+time[1],+time[4],+time[5],+time[6]);
-                    }
-                    const value = date ? '' : formatDateValue(input);
-                    const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
-                    const d = date || (parts && new Date(+parts[3], +parts[2]-1, +parts[1]));
-                    if (d && !isNaN(+d) && (!parts || (d.getMonth()+1 === +parts[2] && d.getDate()=== +parts[1]))) cell = {t:'d',v:d,z:h==='الوقت'?'dd/mm/yyyy hh:mm:ss':'dd/mm/yyyy'};
-                } else if (identifier && /^\d{1,15}$/.test(digits)) {
-                    cell = {t:'n',v:Number(digits),z:'0'.repeat(digits.length)};
-                } else if (!identifier && (typeof input === 'number' || amount)) {
-                    const value = digits.replace(/\s*₪\s*$/,'');
-                    if (/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) cell = {t:'n',v:Number(value.replace(/,/g,''))};
-                }
-                sheet[XLSX.utils.encode_cell({r:r+1,c})] = cell;
-            }));
-            sheet['!ref'] = XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length,c:headers.length-1}});
-            return sheet;
-        }
+        const {loadExcel, workbookSheet, exportRowsToExcel} = createCampExcel(toast,toLatin,formatDateValue);
         function readWorkbookRows(sheet) {
             const rows = XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:'',blankrows:true,range:0});
             rows.forEach((row,r) => row.forEach((v,c) => {
@@ -1643,41 +1590,8 @@
             }));
             return rows;
         }
-        async function exportRowsToExcel(headers, rows, filename, sheetName) {
-            if (!await loadExcel()) return;
-            
-            if (!rows.length) { toast('⚠️ لا توجد بيانات لتصديرها.'); return; }
-            const ws = workbookSheet(headers, rows);
-            ws['!cols'] = headers.map((h,i) => {
-                let max = String(h).length;
-                for (let j=0; j<Math.min(rows.length,500); j++) max=Math.max(max,String(rows[j]?.[i] ?? '').length);
-                return {wch:Math.min(Math.max(max+2,12),40)};
-            });
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, sheetName || 'البيانات');
-            XLSX.writeFile(wb, filename || 'export.xlsx', {bookType:'xlsx'});
-        }
-
         function exportExcel(tableId, filename) {
-            if (tableId !== 'familiesTable' && ADV.states[tableId]) return ADV.doExport(tableId, filename);
-            try {
-                const dbKey = TABLE_TO_DB[tableId];
-                if (!dbKey) { alert('❌ لم يتم العثور على مصدر البيانات لهذا الكشف.'); return; }
-                if (tableId === 'subscribersTable') {
-                    const rows=subscriberRows();
-                    exportRowsToExcel(['الاسم','الهوية','القاطع','المدفوع','الحالة'],rows,filename,'دافعو الاشتراك');
-                    return;
-                }
-                let rows = getDB(dbKey).filter(Boolean);
-                if (dbKey === 'db_families') return exportFamilyCount(rows,filename);
-                if (tableId === 'fundInTable') rows = rows.filter(r => String(r[1]||'').includes('وارد'));
-                if (tableId === 'fundOutTable') rows = rows.filter(r => String(r[1]||'').includes('صادر'));
-                // التصدير يعتمد على البيانات الأصلية وليس HTML الخاص بالجدول، لذلك الناتج Excel حقيقي ونظيف.
-                exportRowsToExcel(EXPORT_SCHEMAS[dbKey], rows, filename, 'البيانات');
-            } catch (err) {
-                console.error('exportExcel error:', err);
-                alert('❌ تعذر التصدير إلى Excel: ' + (err && err.message ? err.message : err));
-            }
+            return ADV.doExport(tableId, filename);
         }
 
         function filteredFamilyRows() {
@@ -1692,10 +1606,6 @@
 
         function exportFamilyCount(rows, filename) {
             return exportRowsToExcel([...FAM_LABELS,'كود الأسرة','عدد المصابين'],rows.map(f=>[sectorName(f[0]),...Array.from({length:41},(_,i)=>f[i+1] ?? '')]),filename,'الأسر');
-        }
-        function exportFilteredExcel() {
-            ADV.apply('familiesTable');
-            return exportFamilyCount(filteredFamilyRows(), 'كشف_الأسر_المفلتر.xlsx');
         }
 
         /* ================= تعديل أي سجل من الإدارة (كل الكشوفات) ================= */
@@ -1988,7 +1898,11 @@
         }
 
         function exportPayments() {
-            const rows=getDB('db_fund').filter(row=>String(row?.[1]).includes('وارد') && String(row[1]).includes('مساهمة'));
+            const visible=ADV.visibleData('subscribersTable').indices;
+            const families=getDB('db_families').filter(Boolean);
+            const names=visible.map(i=>String(families[i]?.[1] || '').trim()).filter(Boolean);
+            const rows=getDB('db_fund').filter(row=>String(row?.[1]).includes('وارد') && String(row[1]).includes('مساهمة') &&
+                (visible.length===families.length || names.some(name=>String(row[3] || '').includes(name))));
             return exportRowsToExcel(EXPORT_SCHEMAS.db_fund,rows,'حركات_الاشتراك.xlsx','حركات الاشتراك');
         }
         function importFund(event, fundType) {
@@ -2215,7 +2129,7 @@ const ADV = (function () {
     const EXACT_VALUES = ['in', 'اختيار قيم من القائمة'];
     const OPS = {text: TEXT_OPS, number: [...NUM_OPS, EXACT_VALUES], date: [...DATE_OPS, EXACT_VALUES]};
     const NO_VALUE = ['empty', 'not_empty'];
-    const SKIP_HEAD = /^(#|إجراء|الإجراءات|اجراءات|إجراءات|خيارات|الخيارات|حذف|عرض|تحكم)$/;
+    const SKIP_HEAD = /^(#|م|الإجراء|تعديل|إجراء|الإجراءات|اجراءات|إجراءات|خيارات|الخيارات|حذف|عرض|تحكم)$/;
     const DATE_RE = /^\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4}$|^\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}$/;
     const MONTHS = ['كانون الثاني (1)', 'شباط (2)', 'آذار (3)', 'نيسان (4)', 'أيار (5)', 'حزيران (6)', 'تموز (7)', 'آب (8)', 'أيلول (9)', 'تشرين الأول (10)', 'تشرين الثاني (11)', 'كانون الأول (12)'];
     const states = {};
@@ -2510,9 +2424,13 @@ const ADV = (function () {
     function visibleData(tableId) {
         apply(tableId);
         const table = document.getElementById(tableId), info = tableInfo(table);
-        { const tb0 = table.tBodies[0]; if (tb0 && tb0.__V) { const V = tb0.__V, pr = predicate(tableId); const keep = V.cells.filter((c, i) => (!V.familyFilter || V.familyFilter(i)) && (!V.q || matchTokens(V.txt[i], V.q)) && (!pr || pr(c))); return {indices: keep.map(r=>Number(r[0])-1), headers: info.cols.map(c => c.label), rows: keep.map(r => info.cols.map(c => r[c.i]))}; } }
+        const state = table.tBodies[0]?.__V;
+        if (state) {
+            return {indices:state.matches.slice(), headers:info.cols.map(c=>c.label),
+                rows:state.matches.map(i=>info.cols.map(c=>state.cells[i][c.i]))};
+        }
         const rows = dataRows(table, info.width).filter(tr => !tr.classList.contains('adv-hide') && tr.style.display !== 'none');
-        return {indices: rows.map(tr=>Number(tr.cells[0].textContent)-1), headers: info.cols.map(c => c.label), rows: rows.map(tr => info.cols.map(c => cellText(tr.cells[c.i])))};
+        return {indices: rows.map(tr=>tableId==='auditTable'?tr.sectionRowIndex:Number(tr.cells[0].textContent)-1), headers: info.cols.map(c => c.label), rows: rows.map(tr => info.cols.map(c => cellText(tr.cells[c.i])))};
     }
     function sheetTitle(table) {
         const tab = table.closest('.tab-content'), h = tab && tab.querySelector('h1');
@@ -2521,8 +2439,12 @@ const ADV = (function () {
     async function doExport(tableId, filename) {
         const d = visibleData(tableId);
         if (!d.rows.length) { toast('لا توجد نتائج لتصديرها', 'warn'); return; }
-        if (!await loadExcel()) return;
         const outputName = filename || sheetTitle(document.getElementById(tableId)) + '_نتائج_مفلترة_' + today() + '.xlsx';
+        if (tableId==='auditTable') {
+            const audit=auditRows();
+            const rows=d.indices.map(i=>audit[i]).filter(Boolean).map(r=>[new Date(r.t),r.u,r.a,r.d]);
+            return exportRowsToExcel(d.headers,rows,outputName,'سجل العمليات');
+        }
         const key=TABLE_TO_DB[tableId];
         if (['familiesTable','childrenTable','injuredTable','orphansTable','chronicTable','aidsTable','stockTable'].includes(tableId)) {
             const records=d.indices.map(i=>getDB(key)[i]);
@@ -2542,9 +2464,9 @@ const ADV = (function () {
                 }
                 return row;
             });
-            await exportRowsToExcel(headers,rows,outputName,'النتائج');
-        } else await exportRowsToExcel(d.headers, d.rows, outputName, 'النتائج');
-        toast('تم تصدير ' + d.rows.length + ' سجل');
+            return exportRowsToExcel(headers,rows,outputName,'النتائج');
+        }
+        return exportRowsToExcel(d.headers, d.rows, outputName, 'النتائج');
     }
     function doPrint(tableId) {
         const d = visibleData(tableId);
@@ -2561,7 +2483,7 @@ const ADV = (function () {
         states[id] = {match: 'all', conds: [], preset: null, t: null};
         const wrap = table.closest('.table-responsive') || table;
         const box = document.createElement('div'); box.className = 'adv'; box.dataset.for = id;
-        box.innerHTML = '<div class="adv-bar"><button type="button" class="adv-toggle" aria-expanded="false">🎯 فلترة متقدمة<span class="adv-count"></span></button><div class="adv-chips"></div><span class="adv-result" aria-live="polite"></span><button type="button" class="adv-export" title="تصدير النتائج الظاهرة إلى Excel">⬇ تصدير النتائج</button><button type="button" class="adv-print" title="طباعة النتائج الظاهرة">🖨 طباعة</button></div><div class="adv-panel"><div class="adv-inner"><div class="adv-box"></div></div></div>';
+        box.innerHTML = '<div class="adv-bar"><button type="button" class="adv-toggle" aria-expanded="false">🎯 فلترة متقدمة<span class="adv-count"></span></button><div class="adv-chips"></div><span class="adv-result" aria-live="polite"></span><button type="button" class="adv-export" title="تصدير النتائج الظاهرة إلى Excel">تصدير الكشف المفلتر</button><button type="button" class="adv-print" title="طباعة النتائج الظاهرة">🖨 طباعة</button></div><div class="adv-panel"><div class="adv-inner"><div class="adv-box"></div></div></div>';
         wrap.parentNode.insertBefore(box, wrap);
         const panel = box.querySelector('.adv-panel'), tg = box.querySelector('.adv-toggle');
         tg.addEventListener('click', () => {
@@ -2623,7 +2545,7 @@ const ADV = (function () {
             mount(t);
         });
     }
-    return {init, apply, states, predicate, activeCount, completedAge, doExport, openChildrenAges};
+    return {init, apply, states, predicate, activeCount, completedAge, visibleData, doExport, openChildrenAges};
 })();
 document.addEventListener('DOMContentLoaded', () => ADV.init());
 
@@ -2711,7 +2633,7 @@ function drill(id) {
     h += '<div class="table-responsive dr-scroll"><table id="drTable"><thead><tr><th>#</th>' + c.cols.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>'
         + rows.map((r, i) => '<tr' + (r.k ? ' class="clickable" onclick="showFamilyByKey(\'' + esc(r.k) + '\')"' : '') + '><td>' + (i + 1) + '</td>' + r.c.map(v => '<td>' + esc(v == null ? '' : v) + '</td>').join('') + '</tr>').join('')
         + '</tbody></table></div><div class="btnrow" style="margin-top:12px">'
-        + '<button class="btn btn-green" onclick="drExport()">⬇ تصدير Excel</button><button class="btn btn-blue" onclick="drPrint()">🖨 طباعة</button>'
+        + '<button class="btn btn-green" onclick="drExport()">تصدير الكشف المفلتر</button><button class="btn btn-blue" onclick="drPrint()">🖨 طباعة</button>'
         + (_dr.keys.length && !isLimited ? '<button class="btn btn-blue" onclick="openMsgDialog(\'\', _dr.title, _dr.keys)">📩 رسالة لهم</button>' : '')
         + (c.open ? '<button class="btn btn-blue" onclick="closeModal();switchTab(\'' + c.open + '\')">📂 فتح الكشف</button>' : '')
         + '<button class="btn btn-red" onclick="closeModal()">إغلاق</button></div>';
@@ -2721,7 +2643,12 @@ function drFilter() {
     const q = normAr(document.getElementById('drQ').value);
     document.querySelectorAll('#drTable tbody tr').forEach(tr => { tr.style.display = !q || normAr(tr.textContent).includes(q) ? '' : 'none'; });
 }
-async function drExport() { if (!_dr || !await loadExcel()) return; await exportRowsToExcel(_dr.cols, _dr.rows, _dr.title.replace(/[\\/:*?"<>|]/g, ' ') + '_' + today() + '.xlsx', 'القائمة'); toast('تم تصدير ' + _dr.rows.length + ' سجل'); }
+async function drExport() {
+    if (!_dr) return;
+    const rows=Array.from(document.querySelectorAll('#drTable tbody tr'))
+        .filter(tr=>tr.style.display!=='none').map(tr=>_dr.rows[tr.sectionRowIndex]);
+    return exportRowsToExcel(_dr.cols,rows,_dr.title.replace(/[\\/:*?"<>|]/g,' ')+'_مفلتر_'+today()+'.xlsx','القائمة');
+}
 function drPrint() {
     if (!_dr) return; const w = window.open('', '_blank'); if (!w) { toast('اسمح بالنوافذ المنبثقة للطباعة', 'warn'); return; }
     w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(_dr.title) + '</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:18px}h2{margin:0 0 4px}p{margin:0 0 12px;color:#555;font-size:13px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:5px 7px;text-align:right}th{background:#eee}</style></head><body><h2>' + esc(_dr.title) + '</h2><p>العدد: ' + _dr.rows.length + ' — ' + esc(new Date().toLocaleDateString('en-GB')) + '</p><table><thead><tr><th>#</th>' + _dr.cols.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>' + _dr.rows.map((r, i) => '<tr><td>' + (i + 1) + '</td>' + r.map(v => '<td>' + esc(v == null ? '' : v) + '</td>').join('') + '</tr>').join('') + '</tbody></table></body></html>');
@@ -3290,6 +3217,10 @@ function stockFrom(p) {
     if (p === 'today') return iso(d); if (p === '7') { d.setDate(d.getDate() - 6); return iso(d); } if (p === 'month') { d.setDate(1); return iso(d); } return '';
 }
 const fmtQ = n => (Math.round(n * 100) / 100).toLocaleString('en-US');
+function matchesStockPeriod(row) {
+    const from=stockFrom(window.__stockP || 'today');
+    return !from || stockISO(row?.[0])>=from;
+}
 const PERIOD_LBL = {today: 'اليوم', '7': 'آخر 7 أيام', month: 'هذا الشهر', all: 'الكل'};
 
 function buildStockTab() {
@@ -3298,7 +3229,7 @@ function buildStockTab() {
     d.innerHTML = '<div class="header"><h1>📦 المخزون والمواد العينية</h1><p style="margin:2px 0 0;color:#7b808c;font-size:13px">سجّل ما يصل المخيم من مواد (مياه، خبز، أرز، تكايا...) وما يُوزَّع منها، ويحسب النظام المتبقي تلقائياً.</p></div>'
         + '<div class="card"><div class="stock-bar"><div id="stockQuick" class="stock-quick"></div><div class="stock-tools"><label style="margin:0">الفترة:</label><select id="stockPeriod" onchange="window.__stockP=this.value;loadStock()"><option value="today">اليوم</option><option value="7">آخر 7 أيام</option><option value="month">هذا الشهر</option><option value="all">الكل</option></select><button class="btn btn-blue" style="margin:0" onclick="openStockDialog()">➕ تسجيل حركة</button><button class="btn btn-blue" style="margin:0" onclick="openStockItems()">⚙️ الأصناف</button></div></div></div>'
         + '<div id="stockTiles" class="stat-grid"></div>'
-        + '<div class="card"><h2 class="card-title">📋 سجل الحركات</h2><div class="btnrow" style="gap:10px;flex-wrap:wrap"><input hidden type="file" id="imp_stock" accept=".xlsx,.xls" onchange="importExcel(event,\'db_stock\',7)"><button class="btn btn-green" onclick="document.getElementById(\'imp_stock\').click()">استيراد حركات المخزون</button><input type="text" id="stockSearch" oninput="filterSimpleTable(\'stockTable\',\'stockSearch\')" placeholder="🔍 بحث بالصنف / الجهة / التاريخ..." style="flex:1;min-width:220px"><button class="btn btn-blue" style="margin:0" onclick="exportExcel(\'stockTable\',\'المخزون.xlsx\')">📥 تصدير إكسل</button></div>'
+        + '<div class="card"><h2 class="card-title">📋 سجل الحركات</h2><div class="btnrow" style="gap:10px;flex-wrap:wrap"><input hidden type="file" id="imp_stock" accept=".xlsx,.xls" onchange="importExcel(event,\'db_stock\',7)"><button class="btn btn-green" onclick="document.getElementById(\'imp_stock\').click()">استيراد حركات المخزون</button><input type="text" id="stockSearch" oninput="filterSimpleTable(\'stockTable\',\'stockSearch\')" placeholder="🔍 بحث بالصنف / الجهة / التاريخ..." style="flex:1;min-width:220px"><button class="btn btn-blue" style="margin:0" onclick="exportExcel(\'stockTable\',\'المخزون.xlsx\')">تصدير الكشف المفلتر</button></div>'
         + '<div class="table-responsive"><table id="stockTable"><thead><tr><th>#</th><th>التاريخ</th><th>الحركة</th><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>الجهة / المستلم</th><th>ملاحظات</th><th>إجراء</th></tr></thead><tbody></tbody></table></div></div>';
     fund.insertAdjacentElement('afterend', d);
     const nav = document.getElementById('nav-fund');
@@ -3334,7 +3265,7 @@ function loadStock() {
 function drillStock(i) {
     const name = (window.__stockOrder || [])[i]; if (name == null) return;
     DR.stk = {title: 'حركات: ' + name, cols: ['التاريخ', 'الحركة', 'الكمية', 'الوحدة', 'الجهة / المستلم', 'ملاحظات'], open: 'stock',
-        rows: () => getDB('db_stock').filter(r => Array.isArray(r) && String(r[2] || '').trim() === name).sort((a, b) => stockISO(b[0]).localeCompare(stockISO(a[0]))).map(r => ({c: [formatDateValue(r[0]), r[1], r[3], r[4], r[5], r[6]]}))};
+        rows: () => getDB('db_stock').filter(r => Array.isArray(r) && matchesStockPeriod(r) && String(r[2] || '').trim() === name).sort((a, b) => stockISO(b[0]).localeCompare(stockISO(a[0]))).map(r => ({c: [formatDateValue(r[0]), r[1], r[3], r[4], r[5], r[6]]}))};
     drill('stk');
 }
 function openStockDialog(item, dir) {
@@ -3666,7 +3597,7 @@ function baList() {
     aids.forEach(a => { if (normAr(a[3]) !== nt) return; const k = digitsOf(a[1]), iso = aidISO(a[4]); (got[k] = got[k] || {n: 0, same: false}).n++; if (iso && iso === date) got[k].same = true; });
     const list = fams.map(f => { const g = got[digitsOf(f[2])] || {n: 0, same: false}; return {f, n: g.n, same: g.same, on: !g.same && !(skip && g.n > 0)}; });
     _ba = {list};
-    out.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 6px"><input type="search" id="ba_q" placeholder="🔍 بحث داخل القائمة..." oninput="baFilter()" style="flex:1;min-width:180px"><button type="button" class="btn btn-blue" style="margin:0" onclick="baAll(true)">تحديد الكل</button><button type="button" class="btn" style="margin:0" onclick="baAll(false)">إلغاء التحديد</button></div>'
+    out.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 6px"><input type="search" id="ba_q" placeholder="🔍 بحث داخل القائمة..." oninput="baFilter()" style="flex:1;min-width:180px"><button type="button" class="btn btn-blue" style="margin:0" onclick="baAll(true)">تحديد الكل</button><button type="button" class="btn" style="margin:0" onclick="baAll(false)">إلغاء التحديد</button><button type="button" class="btn btn-blue" onclick="ADV.doExport(\'baTable\')">تصدير الكشف المفلتر</button></div>'
         + '<div class="table-responsive dr-scroll"><table id="baTable"><thead><tr><th></th><th>الكود</th><th>الاسم</th><th>الهوية</th><th>أفراد</th><th>الحالة</th></tr></thead><tbody>'
         + list.map((r, i) => '<tr><td><input type="checkbox" class="bac" data-i="' + i + '"' + (r.on ? ' checked' : '') + ' onchange="baCount()" style="width:auto;min-height:0"></td><td dir="ltr">' + esc(r.f[40] || '') + '</td><td>' + esc(r.f[1]) + '</td><td>' + esc(r.f[2]) + '</td><td>' + esc(r.f[26] || '') + '</td><td>' + (r.same ? '⛔ مسجلة بنفس التاريخ' : r.n ? '⚠️ استلمت هذا النوع (' + r.n + ')' : '✅ جاهزة') + '</td></tr>').join('') + '</tbody></table></div>';
     baCount();

@@ -134,7 +134,7 @@
             </div>
 
             <!-- سجل العمليات -->
-            <section class="tab-content" id="vulnerable-tab"><div class="header"><h1>الأسر الهشّة</h1></div><div class="card"><div class="btnrow"><button id="export_vulnerable" class="btn btn-blue" onclick="exportVulnerable()">تصدير الكشف</button><button class="btn btn-green" onclick="document.getElementById('imp_vulnerable').click()">استيراد أسر هشّة</button><input hidden type="file" id="imp_vulnerable" accept=".xlsx,.xls" onchange="importVulnerable(this)"></div><label for="vulnerableSearch">بحث بالاسم أو الهوية أو الكود</label><input id="vulnerableSearch" oninput="renderVulnerable()"><div class="table-responsive"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الهوية</th><th>القاطع</th><th>الأفراد</th><th>الإجراء</th></tr></thead><tbody id="vulnerableRows"></tbody></table></div></div></section>
+            <section class="tab-content" id="vulnerable-tab"><div class="header"><h1>الأسر الهشّة</h1></div><div class="card"><div class="btnrow"><button id="export_vulnerable" class="btn btn-blue" onclick="exportVulnerable()">تصدير الكشف المفلتر</button><button class="btn btn-green" onclick="document.getElementById('imp_vulnerable').click()">استيراد أسر هشّة</button><input hidden type="file" id="imp_vulnerable" accept=".xlsx,.xls" onchange="importVulnerable(this)"></div><label for="vulnerableSearch">بحث بالاسم أو الهوية أو الكود</label><input id="vulnerableSearch" oninput="renderVulnerable()"><div class="table-responsive"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الهوية</th><th>القاطع</th><th>الأفراد</th><th>الإجراء</th></tr></thead><tbody id="vulnerableRows"></tbody></table></div></div></section>
             <section id="settings-tab" class="tab-content" aria-labelledby="settingsTitle">
                 <div class="header"><h1 id="settingsTitle">الإعدادات</h1></div>
                 <div class="card"><h2>مظهر لوحة الإدارة</h2>
@@ -160,7 +160,7 @@
                 <div class="card">
                     <div class="btn-group-tools">
                         <input type="text" id="auditSearch" oninput="loadAudit()" placeholder="بحث في السجل..." style="flex:1;min-width:200px;">
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportAudit()">📥 تصدير إكسل</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportAudit()">تصدير الكشف المفلتر</button>
                     </div>
                     <div class="table-responsive"><table id="auditTable"><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th></tr></thead><tbody></tbody></table></div>
                     <p style="font-size:12px;color:#64748b;margin-top:8px;">يعرض آخر 300 عملية.</p>
@@ -309,8 +309,8 @@
                     <div class="btn-group-tools">
                         <input type="file" id="imp_families" accept=".xlsx, .xls" style="display:none;" onchange="importExcel(event, 'db_families', 40)">
                         <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_families').click()">📤 استيراد إكسل</button>
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('familiesTable', 'قاعدة_الأسر_الكاملة.xlsx')">📥 تصدير كل القواعد</button>
-                        <button class="btn btn-blue" style="margin:0; background-color:#7c3aed;" onclick="exportFilteredExcel()">📥 تصدير النتائج المفلترة فقط</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('familiesTable', 'كشف_الأسر_المفلتر.xlsx')">تصدير الكشف المفلتر</button>
+                        <button class="btn btn-blue" style="margin:0; background-color:#7c3aed;" onclick="exportFamilyCount(getDB('db_families').filter(Boolean),'قاعدة_الأسر_الكاملة.xlsx')">تصدير كل الأسر</button>
                         <button class="btn btn-blue" style="margin:0; background-color:#0d9488;" onclick="printDistSheet()">🖨 طباعة كشف توزيع (المفلتر)</button>
                         <button class="btn btn-blue" style="margin:0; background-color:#475569;" onclick="removeEmptyRows()">🧹 حذف السجلات الفاضية من كل الكشوفات</button>
                         <button class="btn btn-red" style="margin:0;" onclick="clearDB('db_families', 'قاعدة الأسر')">🗑 تفريغ قاعدة الأسر</button>
@@ -366,7 +366,7 @@
                         <label>تاريخ الاستلام <input type="date" id="aidFilterDate" onchange="filterSimpleTable('aidsTable','aidsSearch')"></label><label>نوع المساعدة <input id="aidFilterType" list="aidTypesGlobalList" oninput="filterSimpleTable('aidsTable','aidsSearch')"></label><input type="text" id="aidsSearch" oninput="filterSimpleTable('aidsTable','aidsSearch')" placeholder="🔍 بحث بالاسم / الهوية / النوع..." style="flex:1;min-width:220px;padding:9px;border:2px solid #38bdf8;border-radius:6px;">
                         <input type="file" id="imp_aids" accept=".xlsx, .xls" style="display:none;" onchange="importExcel(event, 'db_aids', 6)">
                         <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_aids').click()">📤 استيراد إكسل</button>
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('aidsTable', 'المساعدات.xlsx')">📥 تصدير إكسل</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('aidsTable', 'المساعدات.xlsx')">تصدير الكشف المفلتر</button>
                         <button class="btn btn-red" style="margin:0;" onclick="clearDB('db_aids', 'كشف الاستلام')">🗑 تفريغ الكشف</button>
                     </div>
                     <div class="table-responsive"><table id="aidsTable"><thead><tr><th>#</th><th>الاسم</th><th>الهوية</th><th>القاطع</th><th>النوع</th><th>ملاحظة</th><th>الكمية</th><th>إجراء</th></tr></thead><tbody></tbody></table></div>
@@ -396,7 +396,7 @@
                         <input type="text" id="injuredSearch" oninput="filterSimpleTable('injuredTable','injuredSearch')" placeholder="🔍 بحث بالاسم / الهوية / الإصابة..." style="flex:1;min-width:220px;padding:9px;border:2px solid #38bdf8;border-radius:6px;">
                         <input type="file" id="imp_injured" accept=".xlsx, .xls" style="display:none;" onchange="importExcel(event, 'db_injured', 7)">
                         <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_injured').click()">📤 استيراد إكسل</button>
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('injuredTable', 'المصابين.xlsx')">📥 تصدير إكسل</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('injuredTable', 'المصابين.xlsx')">تصدير الكشف المفلتر</button>
                         <button class="btn btn-red" style="margin:0;" onclick="clearDB('db_injured', 'كشف المصابين')">🗑 تفريغ الكشف</button>
                     </div>
                     <div class="table-responsive"><table id="injuredTable"><thead><tr><th>#</th><th>الاسم</th><th>الهوية</th><th>الميلاد</th><th>الاصابة</th><th>الجوال</th><th>ملاحظات</th><th>بقاعدة الأسر</th><th>إجراء</th></tr></thead><tbody></tbody></table></div>
@@ -428,7 +428,7 @@
                         <input type="text" id="orphansSearch" oninput="filterSimpleTable('orphansTable','orphansSearch')" placeholder="🔍 بحث بالاسم / الهوية / الوصي..." style="flex:1;min-width:220px;padding:9px;border:2px solid #38bdf8;border-radius:6px;">
                         <input type="file" id="imp_orphans" accept=".xlsx, .xls" style="display:none;" onchange="importExcel(event, 'db_orphans', 9)">
                         <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_orphans').click()">📤 استيراد إكسل</button>
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('orphansTable', 'الأيتام.xlsx')">📥 تصدير إكسل</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('orphansTable', 'الأيتام.xlsx')">تصدير الكشف المفلتر</button>
                         <button class="btn btn-red" style="margin:0;" onclick="clearDB('db_orphans', 'كشف الأيتام')">🗑 تفريغ الكشف</button>
                     </div>
                     <div class="table-responsive"><table id="orphansTable"><thead><tr><th>#</th><th>اسم اليتيم</th><th>الهوية</th><th>الميلاد</th><th>الوصي</th><th>هوية الوصي</th><th>تاريخ الاستشهاد</th><th>الشهيد/ة</th><th>هوية الشهيد/ة</th><th>جوال</th><th>إجراء</th></tr></thead><tbody></tbody></table></div>
@@ -461,7 +461,7 @@
                         <input type="text" id="childrenSearch" oninput="filterSimpleTable('childrenTable','childrenSearch')" placeholder="🔍 بحث بالاسم / الهوية / الأب / الأم..." style="flex:1;min-width:220px;padding:9px;border:2px solid #38bdf8;border-radius:6px;">
                         <input type="file" id="imp_children" accept=".xlsx, .xls" style="display:none;" onchange="importExcel(event, 'db_children', 10)">
                         <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_children').click()">📤 استيراد إكسل</button>
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('childrenTable', 'الأطفال.xlsx')">📥 تصدير إكسل</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('childrenTable', 'الأطفال.xlsx')">تصدير الكشف المفلتر</button>
                         <button class="btn btn-red" style="margin:0;" onclick="clearDB('db_children', 'كشف الأطفال')">🗑 تفريغ الكشف</button>
                     </div>
                     <div class="table-responsive"><table id="childrenTable"><thead><tr><th>#</th><th>اسم الطفل</th><th>الهوية</th><th>الميلاد</th><th>الجنس</th><th>اسم الأب</th><th>هوية الأب</th><th>الجوال</th><th>اسم الأم</th><th>هوية الأم</th><th>ملاحظات</th><th>العمر (سنوات)</th><th>إجراء</th></tr></thead><tbody></tbody></table></div>
@@ -491,7 +491,7 @@
                         <input type="text" id="chronicSearch" oninput="filterSimpleTable('chronicTable','chronicSearch')" placeholder="🔍 بحث بالمريض / الهوية / المرض..." style="flex:1;min-width:220px;padding:9px;border:2px solid #38bdf8;border-radius:6px;">
                         <input type="file" id="imp_chronic" accept=".xlsx, .xls" style="display:none;" onchange="importExcel(event, 'db_chronic', 7)">
                         <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_chronic').click()">📤 استيراد إكسل</button>
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('chronicTable', 'أمراض.xlsx')">📥 تصدير إكسل</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('chronicTable', 'أمراض.xlsx')">تصدير الكشف المفلتر</button>
                         <button class="btn btn-red" style="margin:0;" onclick="clearDB('db_chronic', 'كشف الأمراض المزمنة')">🗑 تفريغ الكشف</button>
                     </div>
                     <div class="table-responsive"><table id="chronicTable"><thead><tr><th>#</th><th>المريض</th><th>الهوية</th><th>الميلاد</th><th>الجنس</th><th>المرض</th><th>الدواء</th><th>الجوال</th><th>إجراء</th></tr></thead><tbody></tbody></table></div>
@@ -543,7 +543,7 @@
                         <div class="btn-group-tools">
                             <input type="file" id="imp_fund_in" accept=".xlsx, .xls" style="display:none;" onchange="importFund(event, 'in')">
                             <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_fund_in').click()">📤 استيراد الوارد</button>
-                            <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('fundInTable', 'الوارد.xlsx')">📥 تصدير الوارد</button>
+                            <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('fundInTable', 'الوارد.xlsx')">تصدير الكشف المفلتر</button>
                         </div>
                         <div class="table-responsive">
                             <table id="fundInTable"><thead><tr><th>#</th><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الجهة</th><th>ملاحظات</th><th>إجراء</th></tr></thead><tbody></tbody></table>
@@ -556,7 +556,7 @@
                         <div class="btn-group-tools">
                             <input type="file" id="imp_fund_out" accept=".xlsx, .xls" style="display:none;" onchange="importFund(event, 'out')">
                             <button class="btn btn-green" style="margin:0;" onclick="document.getElementById('imp_fund_out').click()">📤 استيراد الصادر</button>
-                            <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('fundOutTable', 'الصادر.xlsx')">📥 تصدير الصادر</button>
+                            <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('fundOutTable', 'الصادر.xlsx')">تصدير الكشف المفلتر</button>
                         </div>
                         <div class="table-responsive">
                             <table id="fundOutTable"><thead><tr><th>#</th><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الجهة</th><th>ملاحظات</th><th>إجراء</th></tr></thead><tbody></tbody></table>
@@ -573,7 +573,7 @@
                     <div class="btn-group-tools">
                         <input type="text" id="subSearch" onkeyup="filterSubscribers()" placeholder="بحث عن عائلة أو هوية..." style="flex:1; padding:10px; border:2px solid #38bdf8; border-radius:4px; max-width:300px;">
                         <button class="btn btn-blue" onclick="exportPayments()">تصدير حركات الاشتراك</button><input hidden id="imp_payments" type="file" accept=".xlsx,.xls" onchange="importFund(event,'payment')"><button class="btn btn-green" onclick="document.getElementById('imp_payments').click()">استيراد حركات الاشتراك</button>
-                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('subscribersTable', 'دافعو_الاشتراك.xlsx')">📥 تصدير الكشف</button>
+                        <button class="btn btn-blue" style="margin:0;" onclick="exportExcel('subscribersTable', 'دافعو_الاشتراك.xlsx')">تصدير الكشف المفلتر</button>
                         <button class="btn btn-green" style="margin:0;" onclick="loadSubscribers()">🔄 تحديث البيانات</button>
                     </div>
                     <div class="table-responsive">
@@ -592,7 +592,8 @@
 
     <script defer src="/assets/startup-r3.js"></script>
     <script defer src="/assets/camp-recovery-config.js?v=jesr-live-20261125"></script>
-    <script defer src="/assets/admin-r3.js?v=jesr-history-20261127"></script>
+    <script defer src="/assets/camp-excel.js"></script>
+    <script defer src="/assets/admin-r3.js?v=filtered-excel-20261209"></script>
 <script defer src="/assets/admin-family-history.js"></script>
 </body>
 </html>
