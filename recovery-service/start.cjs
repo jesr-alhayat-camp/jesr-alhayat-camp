@@ -23,7 +23,7 @@ const passwordStore = project === 'alhayacamp-a31eb'
 const defaultOrigin = 'https://' + project + '.web.app';
 const siteOrigin = passwordStore ? 'https://alhayacamp.web.app' : defaultOrigin;
 const allowedOrigins = new Set([siteOrigin, defaultOrigin]);
-const adminPaths = new Set(['/api/admin/reset-link', '/api/admin/reveal', '/api/admin/set-password', '/api/admin/reactivate']);
+const adminPaths = new Set(['/api/admin/reset-link', '/api/admin/reveal', '/api/admin/set-password', '/api/admin/reactivate', '/api/admin/activate']);
 const changePath = '/api/change-password';
 const resetPath = '/api/complete-reset';
 const apiKey = process.env.CAMP_FIREBASE_WEB_API_KEY;
@@ -193,6 +193,19 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, {password});
         }
         if (!validPassword(body.password)) return send(res, 400, {error:'password'});
+        if (name === '/api/admin/activate') {
+          const admin = await requireRecentAdmin(auth, db, token);
+          const id = typeof body.id === 'string' ? body.id.trim() : '';
+          if (!/^\d{9}$/.test(id)) return send(res, 400, {error:'identity'});
+          const state = await createFamilyAccount(id, body.password);
+          if (state === 'existing') return send(res, 409, {error:'existing'});
+          if (state !== 'completed') return send(res, 404, {error:'account'});
+          const uid = 'family-activation-' + id;
+          await db.ref('family_account_audit').push({
+            action:'family-account-activated-by-admin', adminUid:admin.uid, familyUid:uid, at:Date.now()
+          });
+          return send(res, 200, {state:'completed', uid});
+        }
         if (name === '/api/admin/set-password') {
           const admin = await requireRecentAdmin(auth, db, token);
           const user = await linkedFamily(auth, db, body.id);

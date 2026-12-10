@@ -187,6 +187,18 @@ test('family activation, reveal, reset and password change keep the same linked 
     assert.equal((await post('verify', {...answers, session:afterReactivate})).body.state, 'verified');
     assert.equal((await post('password', {session:afterReactivate, password:'Reactivated synthetic 5'})).body.state, 'completed');
     assert.equal((await post('admin/reveal', {id}, 'admin-token')).body.password, 'Reactivated synthetic 5');
+    assert.deepEqual((await post('admin/reactivate', {id}, 'admin-token')).body, {state:'reactivated', uid});
+    assert.equal((await post('admin/activate', {id, password:'Admin activated 6'}, 'family-token')).status, 403);
+    assert.equal((await post('admin/activate', {id:'123', password:'Admin activated 6'}, 'admin-token')).status, 400);
+    assert.equal((await post('admin/activate', {id, password:'short'}, 'admin-token')).status, 400);
+    assert.equal((await post('admin/activate', {id:'999999999', password:'Admin activated 6'}, 'admin-token')).status, 404);
+    assert.deepEqual((await post('admin/activate', {id, password:'Admin activated 6'}, 'admin-token')).body, {state:'completed', uid});
+    assert.equal((await post('admin/activate', {id, password:'Admin activated 7'}, 'admin-token')).status, 409);
+    assert.equal(users.get(email).password, 'Admin activated 6');
+    assert.deepEqual(records.get('claims/' + uid), {id});
+    assert.equal((await post('admin/reveal', {id}, 'admin-token')).body.password, 'Admin activated 6');
+    assert.ok(audits.some(entry => entry.action === 'family-account-activated-by-admin' && entry.familyUid === uid));
+    assert.ok(audits.every(entry => !JSON.stringify(entry).includes('Admin activated 6')));
   } finally {
     Module._load = originalLoad;
     http.Server.prototype.listen = originalListen;

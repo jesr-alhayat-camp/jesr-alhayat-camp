@@ -1131,47 +1131,6 @@
             document.body.appendChild(dialog);
             dialog.showModal();
         }
-        function openFamilyReactivate(key) {
-            if (isLimited || !auth.currentUser || !famByKey(key)) return;
-            if (_pwBusy) { toast('استنّى لحد ما يخلص الطلب الحالي.'); return; }
-            if (document.getElementById('familyReactivateDialog')) return;
-            const fam = famByKey(key);
-            const dialog = document.createElement('dialog');
-            dialog.id = 'familyReactivateDialog';
-            dialog.setAttribute('aria-labelledby', 'familyReactivateTitle');
-            dialog.innerHTML = '<form><h3 id="familyReactivateTitle">إعادة تفعيل حساب العائلة</h3><p></p><p class="warn"></p><div class="btnrow"><button class="btn btn-red" type="submit">نعم، أعد تفعيل الحساب</button><button class="btn" type="button">إلغاء</button></div><p role="status"></p></form>';
-            const paragraphs = dialog.querySelectorAll('p');
-            paragraphs[0].textContent = 'العائلة: ' + fam[1] + ' (' + fam[2] + ')';
-            paragraphs[1].textContent = 'سيتم حذف حساب الدخول الحالي وكلمة المرور لهذه الأسرة، حتى تتمكن من تفعيل حسابها من جديد عبر صفحة «فعّل حسابك لأول مرة».';
-            const form = dialog.querySelector('form');
-            const confirmBtn = form.querySelector('[type=submit]');
-            const message = form.querySelector('[role=status]');
-            form.querySelector('[type=button]').onclick = () => dialog.close();
-            dialog.addEventListener('close', () => dialog.remove(), {once:true});
-            form.onsubmit = async event => {
-                event.preventDefault();
-                if (confirmBtn.disabled) return;
-                confirmBtn.disabled = true;
-                message.textContent = 'جارٍ إعادة تفعيل الحساب…';
-                const res = await familyAccountAction(key, 'reactivate');
-                if (res && res.state === 'reactivated') {
-                    if (localDB.claims) {
-                        Object.keys(localDB.claims).forEach(u => {
-                            if (u === res.uid || safeKey(String(localDB.claims[u]?.id)) === key) delete localDB.claims[u];
-                        });
-                    }
-                    audit('إعادة تفعيل حساب عائلة', fam[1], key);
-                    dialog.close();
-                    loadPasswordsTable();
-                    toast('✅ تمت إعادة تفعيل الحساب. يمكن للأسرة الآن تفعيل حسابها من جديد.');
-                } else {
-                    message.textContent = 'تعذّر إعادة التفعيل. راجع رسالة الخدمة.';
-                    confirmBtn.disabled = false;
-                }
-            };
-            document.body.appendChild(dialog);
-            dialog.showModal();
-        }
 
         function rejectAddReq(dbKey, reqKey) {
             if (!obj(dbKey + '_reqs')[reqKey]) return;
@@ -1199,17 +1158,22 @@
             const c = localDB.claims || {};
             return Object.keys(c).find(u => c[u] && safeKey(String(c[u].id)) === key) || null;
         }
-        function openFamilyReset(key) {
+        function openFamilyReset(key, mode = 'reset') {
             if (isLimited || !auth.currentUser || !famByKey(key)) return;
             if (_pwBusy) { toast('استنّى لحد ما يخلص الطلب الحالي.'); return; }
             if (document.getElementById('familyResetDialog')) return;
+            const isActivate = mode === 'activate';
+            const fam = famByKey(key);
             const dialog = document.createElement('dialog');
             dialog.id = 'familyResetDialog';
             dialog.setAttribute('aria-labelledby', 'familyResetTitle');
-            dialog.innerHTML = '<form><h3 id="familyResetTitle">تعيين كلمة سر للعائلة</h3><p></p><label>كلمة السر الجديدة (8–64 خانة، حروف وأرقام)<input name="assigned" type="password" autocomplete="new-password" required minlength="8" maxlength="64"></label><label>تأكيد كلمة السر<input name="confirmation" type="password" autocomplete="new-password" required></label><div class="btnrow"><button class="btn btn-blue" type="submit">تحقّقت من هوية العائلة، احفظ كلمة السر</button><button class="btn" type="button">إغلاق</button></div><p role="status"></p></form>';
-            dialog.querySelector('p').textContent = 'العائلة: ' + famByKey(key)[1];
+            dialog.innerHTML = '<form><h3 id="familyResetTitle"></h3><p></p><label>كلمة السر (8–64 خانة، حروف وأرقام)<input name="assigned" type="password" autocomplete="new-password" required minlength="8" maxlength="64"></label><label>تأكيد كلمة السر<input name="confirmation" type="password" autocomplete="new-password" required></label><div class="btnrow"><button class="btn btn-blue" type="submit"></button><button class="btn" type="button">إغلاق</button></div><p role="status"></p></form>';
+            dialog.querySelector('#familyResetTitle').textContent = isActivate ? 'تفعيل حساب العائلة وتعيين كلمة المرور' : 'تعيين كلمة سر للعائلة';
+            dialog.querySelector('p').textContent = 'العائلة: ' + fam[1] + ' (' + fam[2] + ')';
             const form = dialog.querySelector('form');
             const save = form.querySelector('[type=submit]');
+            save.textContent = isActivate ? 'تفعيل الحساب وحفظ كلمة السر' : 'تحقّقت من هوية العائلة، احفظ كلمة السر';
+            if (isActivate) save.className = 'btn btn-green';
             const message = form.querySelector('[role=status]');
             form.querySelector('[type=button]').onclick = () => dialog.close();
             dialog.addEventListener('close', () => { form.reset(); dialog.remove(); }, {once:true});
@@ -1226,14 +1190,23 @@
                     return;
                 }
                 save.disabled = true;
-                message.textContent = 'جارٍ حفظ كلمة السر…';
-                if (await familyAccountAction(key, 'set-password', null, password)) {
+                message.textContent = isActivate ? 'جارٍ تفعيل الحساب وحفظ كلمة السر…' : 'جارٍ حفظ كلمة السر…';
+                const res = await familyAccountAction(key, isActivate ? 'activate' : 'set-password', null, password);
+                if (res) {
                     form.reset();
                     dialog.close();
-                    audit('تعيين كلمة سر للأسرة','تم تحديث الحساب',key);
-                    toast('تم تعيين كلمة السر. سلّمها للعائلة حتى تدخل وتغيّرها من صفحتها.');
+                    if (isActivate) {
+                        if (!localDB.claims) localDB.claims = {};
+                        localDB.claims[res.uid || ('family-activation-' + key)] = {id: key};
+                        audit('تفعيل حساب عائلة', fam[1], key);
+                        loadPasswordsTable();
+                        toast('✅ تم تفعيل الحساب وتعيين كلمة المرور. سلّمها للعائلة لتسجيل الدخول.');
+                    } else {
+                        audit('تعيين كلمة سر للأسرة','تم تحديث الحساب',key);
+                        toast('تم تعيين كلمة السر. سلّمها للعائلة حتى تدخل وتغيّرها من صفحتها.');
+                    }
                 } else {
-                    message.textContent = 'تعذّر تأكيد الحفظ. راجع رسالة الخدمة.';
+                    message.textContent = isActivate ? 'تعذّر تفعيل الحساب. راجع رسالة الخدمة.' : 'تعذّر تأكيد الحفظ. راجع رسالة الخدمة.';
                     save.disabled = false;
                 }
             };
@@ -1305,8 +1278,10 @@
                 const result = await response.json();
                 if (response.status === 401) {
                     alert('سجّل خروج وادخل مرة ثانية لتأكيد هويتك، وبعدها جرّب من جديد.');
+                } else if (response.status === 409) {
+                    alert(action === 'activate' ? 'الحساب مفعّل مسبقاً.' : 'تعارض في تحديث الحساب، حاول مجدداً.');
                 } else if (response.status === 404) {
-                    alert(action === 'reveal' ? 'كلمة السر غير متاحة. استخدم إعادة التعيين.' : 'ما في حساب دخول فعّال مربوط بهالعائلة.');
+                    alert(action === 'reveal' ? 'كلمة السر غير متاحة. استخدم إعادة التعيين.' : action === 'activate' ? 'تعذّر تفعيل الحساب: تأكّد من وجود سجل الأسرة ومزامنة بوابة العائلات ثم حاول مجدداً.' : 'ما في حساب دخول فعّال مربوط بهالعائلة.');
                 } else if (response.ok && action === 'reveal') {
                     if (!document.getElementById('passwords-tab').classList.contains('active-tab')) return;
                     const target = button.isConnected ? button : document.getElementById('reveal-' + key);
@@ -1317,6 +1292,8 @@
                     }
                 } else if (response.ok && action === 'set-password') {
                     return result.state === 'completed';
+                } else if (response.ok && action === 'activate') {
+                    return result.state === 'completed' ? result : null;
                 } else if (response.ok && action === 'reactivate') {
                     return result;
                 } else {
@@ -1346,7 +1323,7 @@
                 const btns = active
                     ? '<button class="btn btn-blue" style="margin:0 2px;padding:4px 8px;font-size:12px;" onclick="openFamilyReset(\'' + esc(cleanKey) + '\')">إعادة تعيين كلمة السر</button>'
                     + '<button class="btn btn-red" style="margin:0 2px;padding:4px 8px;font-size:12px;" onclick="openFamilyReactivate(\'' + esc(cleanKey) + '\')">♻️ إعادة تفعيل الحساب</button>'
-                    : '';
+                    : (cleanKey ? '<button class="btn btn-green" style="margin:0 2px;padding:4px 8px;font-size:12px;" onclick="openFamilyReset(\'' + esc(cleanKey) + '\',\'activate\')">🔑 تفعيل الحساب</button>' : '');
                 prow.push('<tr><td>' + n + '</td><td>' + esc(fam[2]) + '</td><td><strong>' + esc(fam[1]) + '</strong></td><td style="direction:ltr;font-weight:bold;">' + pwCell + '</td><td style="color:' + (active ? '#10b981' : '#64748b') + ';font-weight:bold;">' + (active ? '✅ مفعّل' : 'لم يفعّل') + '</td><td style="white-space:nowrap;">' + btns + '</td></tr>');
             });
             tbody.innerHTML = prow.join('');
