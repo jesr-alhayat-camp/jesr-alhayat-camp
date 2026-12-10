@@ -440,15 +440,71 @@
             }
         });
 
+        function openReportWhatsappDialog(kind, personName, personId, detail) {
+            const existing = document.getElementById('reportWhatsappDialog');
+            if (existing) existing.remove();
+            const headName = (currentFamilyRow && currentFamilyRow[1]) || '';
+            const headId = (currentFamilyRow && currentFamilyRow[2]) || currentId || '';
+            const lines = [
+                'السلام عليكم، مخيم جسر الحياة',
+                'نوع الطلب: ' + kind,
+                'رب الأسرة: ' + headName + ' (هوية: ' + headId + ')',
+                'الاسم: ' + (personName || '-') + ' (هوية: ' + (personId || '-') + ')',
+                'التفاصيل: ' + (detail || '-'),
+                'مرفق صورة التقرير الطبي:'
+            ];
+            const waUrl = 'https://wa.me/' + CAMP_PHONE_INTL + '?text=' + encodeURIComponent(lines.join('\n'));
+            const dialog = document.createElement('dialog');
+            dialog.id = 'reportWhatsappDialog';
+            dialog.className = 'report-dialog';
+            dialog.setAttribute('aria-labelledby', 'reportWaTitle');
+
+            const title = document.createElement('h3');
+            title.id = 'reportWaTitle';
+            title.textContent = '✅ تم إرسال الطلب بنجاح';
+
+            const desc = document.createElement('p');
+            desc.textContent = 'لإتمام المراجعة، اضغط على الزر أدناه لفتح محادثة واتساب (' + CAMP_PHONE_SHOW + ') وأرفق صورة التقرير الطبي ثم أرسلها.';
+
+            const waLink = document.createElement('a');
+            waLink.className = 'wa-report-btn';
+            waLink.href = waUrl;
+            waLink.target = '_blank';
+            waLink.rel = 'noopener noreferrer';
+            waLink.textContent = '💬 إرسال صورة التقرير على واتساب (' + CAMP_PHONE_SHOW + ')';
+
+            const backBtn = document.createElement('button');
+            backBtn.type = 'button';
+            backBtn.className = 'btn-primary';
+            backBtn.textContent = 'العودة للوحة الرئيسية';
+
+            const finish = () => {
+                if (dialog.open) dialog.close();
+                dialog.remove();
+                switchView('dashboard');
+            };
+            backBtn.onclick = finish;
+            dialog.addEventListener('close', () => { dialog.remove(); switchView('dashboard'); }, {once:true});
+            dialog.append(title, desc, waLink, backBtn);
+            document.body.appendChild(dialog);
+            dialog.showModal();
+        }
+
         document.getElementById('addChronicForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             if(!checkId('ch_id',true)||!checkDob('ch_dob')) return;
+            const pName = document.getElementById('ch_name').value;
+            const pId = document.getElementById('ch_id').value;
+            const pType = document.getElementById('ch_type').value;
             if (await sendInboxItem(e.target, {type:'db_chronic',date:new Date().toISOString(),payload:[
-                document.getElementById('ch_name').value, document.getElementById('ch_id').value,
+                pName, pId,
                 document.getElementById('ch_dob').value, document.getElementById('ch_gender').value,
-                document.getElementById('ch_type').value, document.getElementById('ch_notes').value, currentFamilyRow[5]
+                pType, document.getElementById('ch_notes').value, currentFamilyRow[5]
             ]}).catch(()=>false)) {
-                notify("✅ تم إرسال بيانات المريض للإدارة للمراجعة");noteSent('إضافة مريض مزمن'); e.target.reset(); switchView('dashboard');
+                notify("✅ تم إرسال بيانات المريض للإدارة، أرفق صورة التقرير عبر واتساب");
+                noteSent('إضافة مريض مزمن');
+                e.target.reset();
+                openReportWhatsappDialog('إضافة مريض مزمن', pName, pId, pType);
             } else {
                 notify('❌ تعذر الإضافة');
             }
@@ -472,12 +528,18 @@
         document.getElementById('addInjuredForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             if(!checkId('i_id',true)||!checkDob('i_dob')) return;
+            const pName = document.getElementById('i_name').value;
+            const pId = document.getElementById('i_id').value;
+            const pType = document.getElementById('i_type').value;
             if (await sendInboxItem(e.target, {type:'db_injured',date:new Date().toISOString(),payload:[
-                document.getElementById('i_name').value, document.getElementById('i_id').value,
-                document.getElementById('i_dob').value, document.getElementById('i_type').value,
+                pName, pId,
+                document.getElementById('i_dob').value, pType,
                 currentFamilyRow[5], document.getElementById('i_notes').value, "نعم"
             ]}).catch(()=>false)) {
-                notify("✅ تم إرسال بيانات الإصابة للإدارة للمراجعة");noteSent('تسجيل إصابة'); e.target.reset(); switchView('dashboard');
+                notify("✅ تم إرسال بيانات الإصابة للإدارة، أرفق صورة التقرير عبر واتساب");
+                noteSent('تسجيل إصابة');
+                e.target.reset();
+                openReportWhatsappDialog('تسجيل إصابة', pName, pId, pType);
             } else {
                 notify('❌ تعذر الإضافة');
             }
