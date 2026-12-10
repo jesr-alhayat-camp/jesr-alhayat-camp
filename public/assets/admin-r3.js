@@ -2766,6 +2766,13 @@ function loadDashboard() {
         return '<div class="stat ' + tone + ' clickable' + (attn ? ' attn' : '') + '" role="button" tabindex="0" style="--i:' + n + '" onclick="drill(\'' + id + '\')" onkeydown="if(event.key===\'Enter\')this.click()"><span class="s-ic">' + icon + '</span><span class="s-l">' + esc(label) + '</span><b>' + esc(val) + '</b><span class="s-go" aria-hidden="true">↗</span></div>';
     };
     const fl = (title, list, extra, xl) => ({title, cols: FC.concat(xl ? [xl] : []), open: 'families', rows: () => famRows(list, extra)});
+    const aidCount = f => covered.get(fk(f)) || 0;
+    const leastSorted = fams.slice().sort((a, b) => aidCount(a) - aidCount(b) || num(b[26]) - num(a[26]));
+    const minAid = leastSorted.length ? aidCount(leastSorted[0]) : 0;
+    const leastCutoff = minAid === 0 ? 1 : minAid;
+    const leastTier = leastSorted.filter(f => aidCount(f) <= leastCutoff);
+    const leastDrillObj = fl('الأسر الأقل استلاماً للمساعدات (مرتبة من الأقل)', leastSorted, aidCount, 'عدد المساعدات');
+    const leastDrillId = reg(leastDrillObj);
     const youngChildren = getDB('db_children').filter(row => {
         const age = row && ADV.completedAge(formatDateValue(row[2]));
         return age !== '' && age >= 1 && age <= 5;
@@ -2779,6 +2786,7 @@ function loadDashboard() {
         + tile('أمراض مزمنة', getDB('db_chronic').length, '💊', 't-peach', Object.assign({title: 'الأمراض المزمنة'}, dbList('db_chronic', 'chronic')))
         + tile('أسر استلمت مساعدة', covered.size, '📦', 't-mint', fl('الأسر التي استلمت مساعدة', fams.filter(f => covered.has(fk(f))), f => covered.get(fk(f)), 'عدد المساعدات'))
         + tile('أسر بلا أي مساعدة', fams.length - covered.size, '⚠️', 't-peach', fl('الأسر التي لم تستلم أي مساعدة', fams.filter(f => !covered.has(fk(f)))), (fams.length - covered.size) > 0)
+        + tile('الأقل استلاماً للمساعدات', leastTier.length, '📉', 't-peach', leastDrillObj, leastTier.length > 0)
         + tile('حسابات مفعّلة', fams.filter(isAct).length, '🔑', 't-sky', fl('الأسر التي فعّلت حسابها', fams.filter(isAct)))
         + tile('لم تفعّل حسابها', fams.filter(f => !isAct(f)).length, '🔒', 't-sky', fl('الأسر التي لم تفعّل حسابها بعد', fams.filter(f => !isAct(f))))
         + tile('طلبات معلّقة', pendingTotal(), '🔔', 't-pink', {go: 'requests'}, pendingTotal() > 0)
@@ -2810,12 +2818,39 @@ function loadDashboard() {
     const sum = i => fams.reduce((s, f) => s + num(f[i]), 0);
     const ageBars = (sx, ci) => groups.map(g => [g[0] + ' ' + sx, sum(g[ci])]);
     const ageDrill = ci => e => { const g = groups.find(x => e[0].startsWith(x[0])); const col = g[ci]; return {title: 'الأسر التي فيها ' + e[0], cols: FC.concat(['العدد']), open: 'families', rows: () => famRows(fams.filter(f => num(f[col]) > 0), f => num(f[col]))}; };
+    const aidTierCounts = new Map(), tierLabelMap = new Map();
+    fams.forEach(f => { const c = aidCount(f); aidTierCounts.set(c, (aidTierCounts.get(c) || 0) + 1); });
+    const aidTierBars = [...aidTierCounts.entries()].sort((a, b) => a[0] - b[0]).slice(0, 8).map(([c, cnt]) => {
+        const lbl = c === 0 ? '0 مساعدة' : c === 1 ? '1 مساعدة' : c === 2 ? 'مساعدتان' : c + ' مساعدات';
+        tierLabelMap.set(lbl, c);
+        return [lbl, cnt];
+    });
+    const leastPreviewRows = leastSorted.slice(0, 12).map((f, idx) => {
+        const cnt = aidCount(f);
+        const badgeBg = cnt === 0 ? '#dc2626' : cnt === 1 ? '#d97706' : '#0d9488';
+        return '<tr class="clickable" onclick="showFamilyByKey(\'' + esc(fk(f)) + '\')">'
+            + '<td>' + (idx + 1) + '</td>'
+            + '<td>' + esc(f[40] || '-') + '</td>'
+            + '<td><strong>' + esc(f[1]) + '</strong></td>'
+            + '<td>' + esc(f[2]) + '</td>'
+            + '<td>' + esc(sectorName(f[0])) + '</td>'
+            + '<td>' + esc(f[26] || '-') + '</td>'
+            + '<td><span class="pill" style="background:' + badgeBg + ';">' + esc(cnt) + '</span></td>'
+            + '</tr>';
+    }).join('');
     h += '<div class="two-col"><div class="card"><h3 class="card-title">🏘️ الأسر حسب القاطع</h3>' + bars(secE, '', byField(0, 'القاطع')) + '</div>'
         + '<div class="card"><h3 class="card-title">🎂 الفئات العمرية</h3>' + bars(ageBars('ذكور', 1), '', ageDrill(1)) + bars(ageBars('إناث', 2), '', ageDrill(2)) + '</div>'
         + '<div class="card"><h3 class="card-title">⛺ نوع المسكن</h3>' + bars(countBy(fams, f => f[31]), '', byField(31, 'المسكن')) + '</div>'
         + '<div class="card"><h3 class="card-title">📌 الحالة</h3>' + bars(countBy(fams, f => f[32]), '', byField(32, 'الحالة')) + '</div>'
         + '<div class="card"><h3 class="card-title">💼 المهنة</h3>' + bars(countBy(fams, f => f[33]), '', byField(33, 'المهنة')) + '</div>'
-        + '<div class="card"><h3 class="card-title">📦 أكثر أنواع المساعدات</h3>' + bars(countBy(aids, a => a[3]).slice(0, 8), '', e => ({title: 'مساعدة: ' + e[0], cols: ['الاسم', 'الهوية', 'القاطع', 'النوع', 'الكمية'], open: 'aids', rows: () => aids.filter(a => (String(a[3] || '').trim() || 'غير محدد') === e[0]).map(a => ({k: safeKey(digitsOf(a[1])), c: [a[0], a[1], a[2], a[3], a[5]]}))})) + '</div></div>';
+        + '<div class="card"><h3 class="card-title">📦 أكثر أنواع المساعدات</h3>' + bars(countBy(aids, a => a[3]).slice(0, 8), '', e => ({title: 'مساعدة: ' + e[0], cols: ['الاسم', 'الهوية', 'القاطع', 'النوع', 'الكمية'], open: 'aids', rows: () => aids.filter(a => (String(a[3] || '').trim() || 'غير محدد') === e[0]).map(a => ({k: safeKey(digitsOf(a[1])), c: [a[0], a[1], a[2], a[3], a[5]]}))})) + '</div>'
+        + '<div class="card"><h3 class="card-title">📉 توزيع الأسر حسب عدد المساعدات</h3>' + (aidTierBars.length ? bars(aidTierBars, '', e => fl('أسر استلمت: ' + e[0], fams.filter(f => aidCount(f) === tierLabelMap.get(e[0])), aidCount, 'عدد المساعدات')) : '<p style="color:#64748b;">لا توجد أسر مسجلة بعد.</p>') + '</div></div>'
+        + '<div class="card" id="leastAidCard"><h3 class="card-title">📉 الأقل استلاماً للمساعدات</h3>'
+        + '<p style="font-size:13px;color:#64748b;margin:0 0 10px;">أكثر الأسر حاجة مرتّبة تصاعدياً حسب عدد المساعدات المستلمة، ثم تنازلياً حسب عدد الأفراد. اضغط على أي أسرة لفتح بطاقتها.</p>'
+        + '<div class="table-responsive"><table id="leastAidTable"><thead><tr><th>#</th><th>الكود</th><th>الاسم</th><th>رقم الهوية</th><th>القاطع</th><th>الأفراد</th><th>عدد المساعدات</th></tr></thead><tbody>'
+        + (leastPreviewRows || '<tr><td colspan="7" style="text-align:center;">لا توجد أسر مسجلة بعد.</td></tr>')
+        + '</tbody></table></div>'
+        + '<div class="btnrow" style="margin-top:10px;"><button type="button" id="leastAidAllBtn" class="btn btn-blue" onclick="drill(\'' + leastDrillId + '\')">📋 عرض وتصدير القائمة كاملة (' + leastSorted.length + ')</button></div></div>';
     if (!isLimited) h += '<div class="card"><div class="btnrow" style="margin:0"><button class="btn btn-blue" onclick="backupAll()">💾 تنزيل نسخة احتياطية كاملة (JSON)</button><button class="btn btn-red" onclick="restoreBackup()">♻️ استعادة من نسخة احتياطية</button><button class="btn btn-blue" onclick="normalizeDatesAll()">🕒 توحيد صيغة التواريخ</button><button class="btn btn-blue" onclick="openChangeHead()">🔁 استبدال رب الأسرة / ربط المساعدات</button><button class="btn btn-blue" onclick="openCodesTool()">🏷️ أكواد الأسر</button><button class="btn btn-blue" onclick="openReqCheck()">🩺 فحص الطلبات</button><button class="btn btn-blue" onclick="openBulkAid()">📦 توزيع جماعي لقاطع</button></div></div>';
     const host = document.getElementById('dashContent');
     host.classList.toggle('enter', !window.__dashShown); window.__dashShown = true;
