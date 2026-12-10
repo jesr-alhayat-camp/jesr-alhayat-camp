@@ -144,6 +144,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (name === '/healthz' && req.method === 'GET') {
+    const revision = process.env.RENDER_GIT_COMMIT;
+    if (/^[a-f0-9]{40}$/.test(revision || '')) res.setHeader('X-Deploy-Revision', revision);
     return send(res, 200, {status:'ok'});
   }
   if (adminPaths.has(name) || name === changePath) {

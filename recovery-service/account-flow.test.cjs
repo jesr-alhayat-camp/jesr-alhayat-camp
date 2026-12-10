@@ -3,6 +3,22 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const Module = require('node:module');
 
+function checkMemberCounts() {
+  const {matches, readSession, session} = require('./recovery.cjs');
+  const identity = readSession(session('123456789', '1234567'));
+  const row = {5:'0591234567', 9:'987654321'};
+  const answers = {spouse:'٩٨٧٦٥٤٣٢١', members:'٤'};
+  for (const count of [4, '4', '4.0', '٤٫٠٠']) {
+    row[26] = count;
+    assert.equal(matches(row, answers, identity), true);
+    assert.equal(matches(row, {...answers, members:'40'}, identity), false);
+  }
+  for (const count of ['4.5', '-4', '', '4/0']) {
+    row[26] = count;
+    assert.equal(matches(row, answers, identity), false);
+  }
+}
+
 test('family activation, reveal, reset and password change keep the same linked account', async () => {
   const id = '123456789';
   const email = id + '@camp.local';
@@ -91,6 +107,7 @@ test('family activation, reveal, reset and password change keep the same linked 
 
   try {
     require('./start.cjs');
+    checkMemberCounts();
     await new Promise(resolve => server.once('listening', resolve));
     const base = 'http://127.0.0.1:' + server.address().port;
     const origin = 'https://alhayacamp.web.app';

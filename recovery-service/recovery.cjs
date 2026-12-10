@@ -5,11 +5,14 @@ const setupMs = 10 * 60_000;
 const processingMs = 2 * 60_000;
 const secret = process.env.CAMP_RECOVERY_SECRET;
 
-function digits(value) {
+function latinDigits(value) {
   return String(value ?? '')
     .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x660))
-    .replace(/[\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - 0x6f0))
-    .replace(/\D/g, '');
+    .replace(/[\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - 0x6f0));
+}
+
+function digits(value) {
+  return latinDigits(value).replace(/\D/g, '');
 }
 
 function sign(value) {
@@ -46,9 +49,11 @@ function readSession(token, now = Date.now()) {
 function matches(row, answers, identity) {
   const spouses = [digits(row?.[9]), digits(row?.[12])].filter(id => /^\d{9}$/.test(id));
   const suffix = phoneSuffix(row);
-  const members = Number(digits(row?.[26]));
-  return spouses.includes(digits(answers.spouse)) && members > 0
-    && /^\d{1,3}$/.test(digits(answers.members)) && Number(digits(answers.members)) === members
+  const storedCount = latinDigits(row?.[26]).trim().replace('٫', '.');
+  const answerCount = latinDigits(answers.members).trim();
+  return spouses.includes(digits(answers.spouse))
+    && /^\d+(?:\.0+)?$/.test(storedCount) && Number(storedCount) > 0
+    && /^\d{1,3}$/.test(answerCount) && Number(answerCount) === Number(storedCount)
     && /^\d{7}$/.test(suffix) && identity.phoneTag === phoneTag(identity.id, suffix);
 }
 
