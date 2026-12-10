@@ -50,4 +50,23 @@ async function issueFamilyResetLink(auth, db, token, id, now = Math.floor(Date.n
   return link;
 }
 
-module.exports = { issueFamilyResetLink, linkedFamily, requireRecentAdmin };
+async function reactivateFamily(auth, db, token, id, clearKey, now = Math.floor(Date.now() / 1000)) {
+  const admin = await requireRecentAdmin(auth, db, token, now);
+  const user = await linkedFamily(auth, db, id);
+  await auth.deleteUser(user.uid);
+  const updates = {
+    ['claims/' + user.uid]: null,
+    ['managed_family_passwords/' + user.uid]: null
+  };
+  if (clearKey) updates['first_activation/' + clearKey] = null;
+  await db.ref().update(updates);
+  await db.ref('family_account_audit').push({
+    action: 'family-account-reactivated',
+    adminUid: admin.uid,
+    familyUid: user.uid,
+    at: now * 1000
+  });
+  return user.uid;
+}
+
+module.exports = { issueFamilyResetLink, linkedFamily, reactivateFamily, requireRecentAdmin };

@@ -50,6 +50,13 @@ test('family activation, reveal, reset and password change keep the same linked 
           records.set(path, value);
           return {committed:true, snapshot:snapshot(value)};
         },
+        update: async map => {
+          for (const [key, value] of Object.entries(map || {})) {
+            const full = path ? path + '/' + key : key;
+            if (value === null || value === undefined) records.delete(full);
+            else records.set(full, value);
+          }
+        },
         push: async entry => { audits.push(entry); }
       };
     }
@@ -69,6 +76,10 @@ test('family activation, reveal, reset and password change keep the same linked 
     async updateUser(target, updates) {
       assert.equal(target, uid);
       Object.assign(users.get(email), updates);
+    },
+    async deleteUser(target) {
+      assert.equal(target, uid);
+      users.delete(email);
     }
   };
 
@@ -164,6 +175,18 @@ test('family activation, reveal, reset and password change keep the same linked 
     assert.equal(users.get(email).uid, uid);
     assert.deepEqual(records.get('claims/' + uid), {id});
     assert.ok(audits.every(entry => !JSON.stringify(entry).includes('synthetic 4')));
+    assert.equal((await post('admin/reactivate', {id}, 'family-token')).status, 403);
+    assert.equal((await post('admin/reactivate', {id:'123'}, 'admin-token')).status, 400);
+    assert.deepEqual((await post('admin/reactivate', {id}, 'admin-token')).body, {state:'reactivated', uid});
+    assert.equal(users.has(email), false);
+    assert.equal(records.has('claims/' + uid), false);
+    assert.equal(records.has('managed_family_passwords/' + uid), false);
+    assert.ok(audits.some(entry => entry.action === 'family-account-reactivated' && entry.familyUid === uid));
+    assert.equal((await post('admin/reactivate', {id}, 'admin-token')).status, 404);
+    const afterReactivate = (await post('start', {id, phone:'1234567'})).body.session;
+    assert.equal((await post('verify', {...answers, session:afterReactivate})).body.state, 'verified');
+    assert.equal((await post('password', {session:afterReactivate, password:'Reactivated synthetic 5'})).body.state, 'completed');
+    assert.equal((await post('admin/reveal', {id}, 'admin-token')).body.password, 'Reactivated synthetic 5');
   } finally {
     Module._load = originalLoad;
     http.Server.prototype.listen = originalListen;

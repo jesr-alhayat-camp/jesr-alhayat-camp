@@ -19,6 +19,7 @@ function sign(value) {
   return createHmac('sha256', secret).update(value).digest('base64url');
 }
 
+const activationKey = id => sign(id);
 const phoneTag = (id, suffix) => sign('phone:' + id + ':' + suffix);
 const phoneSuffix = row => digits(row?.[5]).slice(-7);
 
@@ -73,4 +74,4 @@ function authorizePassword(current, identity, now) {
   return {...current, state:'processing', until:now + processingMs};
 }
 
-module.exports = {authorizePassword, digits, matches, phoneSuffix, readSession, session, transition};
+module.exports = {activationKey, authorizePassword, digits, matches, phoneSuffix, readSession, session, transition};

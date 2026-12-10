@@ -335,7 +335,19 @@
             switchView('editData');
         }
 
-        document.getElementById('editFamilyForm').addEventListener('submit', function(e) {
+        async function sendInboxItem(form, item) {
+            const btn = form.querySelector('button[type=submit]');
+            if (btn && btn.disabled) return false;
+            if (btn) btn.disabled = true;
+            try {
+                await rdb.ref('inbox/' + currentId).push(item);
+                return true;
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        document.getElementById('editFamilyForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             let updatedRow = [...currentFamilyRow];
             updatedRow[0] = document.getElementById('edit_sector').value;
@@ -391,19 +403,23 @@
             const ph1=digitsOf(updatedRow[5]); if(ph1&&ph1.length<9){notify('رقم الجوال غير صحيح.');return;}
             if(!confirm('سيتم إرسال التعديلات التالية للإدارة للمراجعة:\n\n'+chg.map(c=>'• '+c[0]+': '+c[1]+'  ←  '+c[2]).join('\n'))) return;
 
-            rdb.ref('inbox/'+currentId).push({type:'db_edit_requests',date:new Date().toISOString(),payload:{id:currentFamilyRow[2],name:currentFamilyRow[1],date:todayLocal(),newData:updatedRow}})
-               .then(()=>{notify("✅ تم إرسال طلب التعديل للإدارة، تابع حالته من قسم طلباتي");noteSent('تعديل بيانات'); switchView('dashboard');})
-               .catch(()=>notify('❌ تعذر إرسال الطلب'));
+            if (await sendInboxItem(e.target, {type:'db_edit_requests',date:new Date().toISOString(),payload:{id:currentFamilyRow[2],name:currentFamilyRow[1],date:todayLocal(),newData:updatedRow}}).catch(()=>false)) {
+                notify("✅ تم إرسال طلب التعديل للإدارة، تابع حالته من قسم طلباتي");noteSent('تعديل بيانات'); switchView('dashboard');
+            } else {
+                notify('❌ تعذر إرسال الطلب');
+            }
         });
 
-        document.getElementById('addComplaintForm').addEventListener('submit', function(e) {
+        document.getElementById('addComplaintForm').addEventListener('submit', async function(e) {
             e.preventDefault();
-            rdb.ref('inbox/'+currentId).push({type:'db_complaints',date:new Date().toISOString(),payload:[todayLocal(),currentFamilyRow[1],currentFamilyRow[2],currentFamilyRow[5]||'-','['+document.getElementById('comp_cat').value+'] '+document.getElementById('comp_subject').value,document.getElementById('comp_details').value]})
-               .then(()=>{notify("✅ تم إرسال طلبك للإدارة");noteSent('شكوى / طلب'); e.target.reset(); switchView('dashboard');})
-               .catch(()=>notify('❌ تعذر إرسال الشكوى'));
+            if (await sendInboxItem(e.target, {type:'db_complaints',date:new Date().toISOString(),payload:[todayLocal(),currentFamilyRow[1],currentFamilyRow[2],currentFamilyRow[5]||'-','['+document.getElementById('comp_cat').value+'] '+document.getElementById('comp_subject').value,document.getElementById('comp_details').value]}).catch(()=>false)) {
+                notify("✅ تم إرسال طلبك للإدارة");noteSent('شكوى / طلب'); e.target.reset(); switchView('dashboard');
+            } else {
+                notify('❌ تعذر إرسال الشكوى');
+            }
         });
 
-        document.getElementById('addChildForm').addEventListener('submit', function(e) {
+        document.getElementById('addChildForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             if(!checkDob('c_dob')||!checkId('c_id',false)) return;
             const cid=digitsOf(document.getElementById('c_id').value);
@@ -412,24 +428,30 @@
             const milkType = document.getElementById('c_milk').value;
             const notes = 'مضاف من البوابة | حفاظات: ' + (dSize || 'لا يوجد') + ' | حليب: ' + (milkType || 'لا يوجد');
 
-            rdb.ref('inbox/'+currentId).push({type:'db_children',date:new Date().toISOString(),payload:[
+            if (await sendInboxItem(e.target, {type:'db_children',date:new Date().toISOString(),payload:[
                 document.getElementById('c_name').value, document.getElementById('c_id').value,
                 document.getElementById('c_dob').value, document.getElementById('c_gender').value,
                 currentFamilyRow[1], currentFamilyRow[2], currentFamilyRow[5],
                 momName(), momId(), notes
-            ]}).then(()=>{notify("✅ تم إرسال بيانات الطفل للإدارة للمراجعة");noteSent('إضافة طفل'); e.target.reset(); switchView('dashboard');})
-              .catch(()=>notify('❌ تعذر الإضافة'));
+            ]}).catch(()=>false)) {
+                notify("✅ تم إرسال بيانات الطفل للإدارة للمراجعة");noteSent('إضافة طفل'); e.target.reset(); switchView('dashboard');
+            } else {
+                notify('❌ تعذر الإضافة');
+            }
         });
 
-        document.getElementById('addChronicForm').addEventListener('submit', function(e) {
+        document.getElementById('addChronicForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             if(!checkId('ch_id',true)||!checkDob('ch_dob')) return;
-            rdb.ref('inbox/'+currentId).push({type:'db_chronic',date:new Date().toISOString(),payload:[
+            if (await sendInboxItem(e.target, {type:'db_chronic',date:new Date().toISOString(),payload:[
                 document.getElementById('ch_name').value, document.getElementById('ch_id').value,
                 document.getElementById('ch_dob').value, document.getElementById('ch_gender').value,
                 document.getElementById('ch_type').value, document.getElementById('ch_notes').value, currentFamilyRow[5]
-            ]}).then(()=>{notify("✅ تم إرسال بيانات المريض للإدارة للمراجعة");noteSent('إضافة مريض مزمن'); e.target.reset(); switchView('dashboard');})
-              .catch(()=>notify('❌ تعذر الإضافة'));
+            ]}).catch(()=>false)) {
+                notify("✅ تم إرسال بيانات المريض للإدارة للمراجعة");noteSent('إضافة مريض مزمن'); e.target.reset(); switchView('dashboard');
+            } else {
+                notify('❌ تعذر الإضافة');
+            }
         });
 
         document.getElementById('orphanRequest').addEventListener('submit', async event => {
@@ -447,15 +469,18 @@
             } catch { notify('❌ تعذّر إرسال الطلب.'); }
             finally { button.disabled = false; }
         });
-        document.getElementById('addInjuredForm').addEventListener('submit', function(e) {
+        document.getElementById('addInjuredForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             if(!checkId('i_id',true)||!checkDob('i_dob')) return;
-            rdb.ref('inbox/'+currentId).push({type:'db_injured',date:new Date().toISOString(),payload:[
+            if (await sendInboxItem(e.target, {type:'db_injured',date:new Date().toISOString(),payload:[
                 document.getElementById('i_name').value, document.getElementById('i_id').value,
                 document.getElementById('i_dob').value, document.getElementById('i_type').value,
                 currentFamilyRow[5], document.getElementById('i_notes').value, "نعم"
-            ]}).then(()=>{notify("✅ تم إرسال بيانات الإصابة للإدارة للمراجعة");noteSent('تسجيل إصابة'); e.target.reset(); switchView('dashboard');})
-              .catch(()=>notify('❌ تعذر الإضافة'));
+            ]}).catch(()=>false)) {
+                notify("✅ تم إرسال بيانات الإصابة للإدارة للمراجعة");noteSent('تسجيل إصابة'); e.target.reset(); switchView('dashboard');
+            } else {
+                notify('❌ تعذر الإضافة');
+            }
         });
 
         document.getElementById('logoutBtn').addEventListener('click', function() {
@@ -467,15 +492,6 @@
             switchView('normalLogin');
         });
         /* ===== تحسينات الواجهة ===== */
-        ['editFamilyForm','addComplaintForm','addChildForm','addChronicForm','addInjuredForm'].forEach(id=>{
-            const f=document.getElementById(id);
-            f.addEventListener('submit',()=>{const b=f.querySelector('button[type=submit]');if(b){b.disabled=true;setTimeout(()=>{b.disabled=false;},4000);}});
-        });
-        document.querySelectorAll('input[type=password]').forEach(inp=>{
-            const s=document.createElement('span');s.className='pw-toggle';s.textContent='👁 إظهار كلمة المرور';
-            s.onclick=()=>{const sh=inp.type==='password';inp.type=sh?'text':'password';s.textContent=sh?'🙈 إخفاء كلمة المرور':'👁 إظهار كلمة المرور';};
-            inp.parentNode.appendChild(s);
-        });
         renderContact();
 
         // ---- دوال تعديل بيانات طفل من قبل المستفيد ----
@@ -492,7 +508,7 @@
             switchView('editChild');
         }
 
-        document.getElementById('editChildForm').addEventListener('submit', function(e) {
+        document.getElementById('editChildForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             const idEl = document.getElementById('ec_id'), oldId = digitsOf(idEl.dataset.old || ''), newId = digitsOf(idEl.value);
             const idChanged = newId !== oldId;
@@ -512,16 +528,18 @@
             if(!row[5]) row[5] = currentFamilyRow[2];
             if(!row[6]) row[6] = currentFamilyRow[5];
             // 10..12: علامة "تعديل" + هوية الطفل القديمة + اسمه القديم (للربط بالسجل الأصلي)
-            rdb.ref('inbox/'+currentId).push({
+            if (await sendInboxItem(e.target, {
                 type:'db_children',
                 date:new Date().toISOString(),
                 payload: row.concat(['تعديل', oldId, old[0] || ''])
-            }).then(()=>{
+            }).catch(()=>false)) {
                 notify("✅ تم إرسال طلب تعديل بيانات الطفل للإدارة للمراجعة");
                 noteSent('تعديل بيانات طفل');
                 e.target.reset();
                 switchView('dashboard');
-            }).catch(()=>notify('❌ تعذر إرسال الطلب'));
+            } else {
+                notify('❌ تعذر إرسال الطلب');
+            }
         });
 
 /* ==========================================================================
@@ -591,8 +609,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const inp = document.getElementById(id); if (!inp) return;
         const w = document.createElement('div'); w.className = 'pw-wrap';
         inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
-        const b = document.createElement('button'); b.type = 'button'; b.textContent = 'إظهار'; b.setAttribute('aria-label', 'إظهار كلمة المرور');
-        b.addEventListener('click', () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.textContent = show ? 'إخفاء' : 'إظهار'; });
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = 'إظهار'; b.setAttribute('aria-label', 'إظهار كلمة المرور'); b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', () => {
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            b.textContent = show ? 'إخفاء' : 'إظهار';
+            b.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+            b.setAttribute('aria-pressed', String(show));
+        });
         w.appendChild(b);
     });
     document.querySelectorAll('.input-group').forEach(g => {
@@ -724,8 +748,15 @@ function fixDates() {
     const _sv = switchView;
     switchView = function (id) {
         _sv(id);
-        const login = id === 'normalLogin';
-        $id('appShell').classList.toggle('hidden', login); document.body.classList.toggle('in-app', !login);
+        const guest = id === 'normalLogin' || !currentId;
+        $id('appShell').classList.toggle('hidden', id === 'normalLogin');
+        document.body.classList.toggle('in-app', !guest);
+        ['rail', 'topbar', 'bottomNav'].forEach(el => { const n = $id(el); if (n) n.classList.toggle('hidden', guest); });
+        const body = $id('appBody');
+        if (body) {
+            body.style.marginLeft = guest && id !== 'normalLogin' ? '0' : '';
+            body.style.paddingBottom = guest && id !== 'normalLogin' ? '24px' : '';
+        }
         if (id === 'dashboard') applyTab(currentTab); else setActive(id === 'help' ? 'help' : id === 'changePwd' ? 'pwd' : null);
     };
 })();

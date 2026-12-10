@@ -4,13 +4,13 @@ const path = require('node:path');
 const { applicationDefault, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getDatabase } = require('firebase-admin/database');
-const { authorizePassword, digits, matches, phoneSuffix, readSession, session, transition } = require('./recovery.cjs');
+const { activationKey, authorizePassword, digits, matches, phoneSuffix, readSession, session, transition } = require('./recovery.cjs');
 
 if (Buffer.byteLength(process.env.CAMP_RECOVERY_SECRET || '') < 32) {
   throw new Error('Set a stable CAMP_RECOVERY_SECRET of at least 32 random bytes.');
 }
 
-const { issueFamilyResetLink, linkedFamily, requireRecentAdmin } = require('./family-reset.cjs');
+const { issueFamilyResetLink, linkedFamily, reactivateFamily, requireRecentAdmin } = require('./family-reset.cjs');
 const { createPasswordStore } = require('./password-store.cjs');
 const { changeManagedPassword } = require('./managed-password.cjs');
 const { updateExisting } = require('./update-existing.cjs');
@@ -23,7 +23,7 @@ const passwordStore = project === 'alhayacamp-a31eb'
 const defaultOrigin = 'https://' + project + '.web.app';
 const siteOrigin = passwordStore ? 'https://alhayacamp.web.app' : defaultOrigin;
 const allowedOrigins = new Set([siteOrigin, defaultOrigin]);
-const adminPaths = new Set(['/api/admin/reset-link', '/api/admin/reveal', '/api/admin/set-password']);
+const adminPaths = new Set(['/api/admin/reset-link', '/api/admin/reveal', '/api/admin/set-password', '/api/admin/reactivate']);
 const changePath = '/api/change-password';
 const resetPath = '/api/complete-reset';
 const apiKey = process.env.CAMP_FIREBASE_WEB_API_KEY;
@@ -177,6 +177,10 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, {link:link.href});
         }
         if (!passwordStore) return send(res, 404, {error:'not-found'});
+        if (name === '/api/admin/reactivate') {
+          const uid = await reactivateFamily(auth, db, token, body.id, activationKey(String(body.id || '')));
+          return send(res, 200, {state:'reactivated', uid});
+        }
         if (name === '/api/admin/reveal') {
           const administrator = await requireRecentAdmin(auth, db, token);
           const user = await linkedFamily(auth, db, body.id);
