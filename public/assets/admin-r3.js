@@ -262,7 +262,7 @@
                 return false;
             }
             o._meta={exportedAt:new Date().toISOString(),by:(auth.currentUser&&auth.currentUser.email)||''};
-            downloadJSON(o,'نسخة_احتياطية_aljalacamp_'+today()); audit('نسخة احتياطية كاملة',''); return true;
+            downloadJSON(o,'نسخة_احتياطية_alhayacamp_'+today()); audit('نسخة احتياطية كاملة',''); return true;
         }
         function printDistSheet(){
             loadTable('db_families','familiesTable',40); ADV.apply('familiesTable');
