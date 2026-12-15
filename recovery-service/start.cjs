@@ -14,6 +14,7 @@ const { issueFamilyResetLink, linkedFamily, reactivateFamily, requireRecentAdmin
 const { createPasswordStore } = require('./password-store.cjs');
 const { changeManagedPassword } = require('./managed-password.cjs');
 const { updateExisting } = require('./update-existing.cjs');
+const { createFamilyLookup } = require('./family-lookup.cjs');
 const project = process.env.CAMP_FIREBASE_PROJECT || 'aljalacamp-test';
 if (!['aljalacamp-test', 'alhayacamp-a31eb'].includes(project)) {
   throw new Error('Unsupported CAMP_FIREBASE_PROJECT.');
@@ -54,6 +55,7 @@ const app = initializeApp({
 const auth = getAuth(app);
 const db = getDatabase(app);
 const requests = db.ref('first_activation');
+const lookupFamily = createFamilyLookup(db, digits);
 const endpoints = new Set(['/api/start', '/api/verify', '/api/status', '/api/password']);
 const staticFiles = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -80,12 +82,6 @@ async function readJson(req) {
   const data = JSON.parse(raw);
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid body');
   return data;
-}
-
-async function lookupFamily(id) {
-  const snap = await db.ref('db_families').get();
-  const rows = Object.values(snap.val() || {}).filter(row => digits(row?.[2]) === id);
-  return rows.length === 1 ? rows[0] : null;
 }
 
 const emailOf = id => id + '@camp.local';
